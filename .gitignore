@@ -1,0 +1,17 @@
+# WhatsApp login - never upload (anyone with it can use your WhatsApp)
+.session/
+.wwebjs_auth/
+.wwebjs_cache/
+
+# Installed packages (recreate with: npm install)
+node_modules/
+
+# Your real contacts list (private phone numbers and names)
+allowed-contacts.txt
+
+# RStudio files
+.Rhistory
+.Rproj.user/
+
+# Your personal settings (name, AI instructions)
+my-settings.js

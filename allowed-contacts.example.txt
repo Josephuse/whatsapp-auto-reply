@@ -1,0 +1,9 @@
+# Copy this file to allowed-contacts.txt and put your own entries in it.
+# One per line. Lines starting with # are ignored.
+#
+# A person: full phone number with country code (digits only), or their saved contact name
+# 447700900123
+# Mum
+#
+# A group: write group: then the exact group name
+# group: Family Chat
