@@ -18,12 +18,14 @@ const DEFAULTS = {
     //   'mention' = only reply when someone @mentions you or replies to one of your messages
     //   'all'     = reply to every message in the group (can be very spammy)
     GROUP_REPLY_MODE: 'mention',
+    REPLY_TO_EVERYONE: false,          // true = ignore allowed-contacts.txt and reply in every chat and group
+    FIXED_REPLY: '',                   // e.g. '63' = always send exactly this (no AI), to every message incl. photos/voice/stickers
     SYSTEM_PROMPT: null,               // null = use the default prompt below
 };
 let mine = {};
 try { mine = require('./my-settings.js'); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; }
 const S = { ...DEFAULTS, ...mine };
-const { MODEL, YOUR_NAME, REPLY_PREFIX, PAUSE_MINUTES_AFTER_YOU_REPLY, MEMORY_MESSAGES, GROUP_REPLY_MODE } = S;
+const { MODEL, YOUR_NAME, REPLY_PREFIX, PAUSE_MINUTES_AFTER_YOU_REPLY, MEMORY_MESSAGES, GROUP_REPLY_MODE, REPLY_TO_EVERYONE, FIXED_REPLY } = S;
 const SYSTEM_PROMPT = S.SYSTEM_PROMPT ||
     `You are an auto-reply assistant answering WhatsApp messages on behalf of ${YOUR_NAME}, who is busy right now. ` +
     `Reply briefly and casually, like a text message (1-3 sentences). ` +
@@ -109,7 +111,10 @@ async function askAI(chatId, text) {
 
 async function handle(msg) {
     if (msg.fromMe || msg.isStatus || msg.from === 'status@broadcast') return;
-    if (msg.type !== 'chat' || !msg.body.trim()) return; // text only (no voice notes, photos, etc.)
+    const MEDIA = ['image', 'video', 'audio', 'ptt', 'sticker', 'document', 'location', 'vcard', 'multi_vcard', 'poll_creation'];
+    if (FIXED_REPLY) {
+        if (msg.type !== 'chat' && !MEDIA.includes(msg.type)) return; // skip system notices
+    } else if (msg.type !== 'chat' || !msg.body.trim()) return; // AI mode: text only
 
     const isGroup = msg.from.endsWith('@g.us');
     const { number, name, savedName } = await whoSent(msg);
@@ -119,13 +124,13 @@ async function handle(msg) {
 
     if (isGroup) {
         where = `${name} in "${chat.name}"`;
-        if (!allowed.groups.has((chat.name || '').trim().toLowerCase())) {
+        if (!REPLY_TO_EVERYONE && !allowed.groups.has((chat.name || '').trim().toLowerCase())) {
             log(`Ignored group (not on list): "${chat.name}"`);
             return;
         }
         if (GROUP_REPLY_MODE !== 'all' && !(await isForMe(msg))) return; // not talking to me
     } else {
-        const ok = (number && allowed.numbers.has(number)) || (savedName && allowed.names.has(savedName.toLowerCase()));
+        const ok = REPLY_TO_EVERYONE || (number && allowed.numbers.has(number)) || (savedName && allowed.names.has(savedName.toLowerCase()));
         if (!ok) {
             log(`Ignored (not on list): ${name} ${number ? '(' + number + ')' : ''}`);
             return;
@@ -139,10 +144,10 @@ async function handle(msg) {
 
     // Remove "@12345678" mention tags, and in groups tell the AI who is speaking.
     const text = msg.body.replace(/@\d{5,}/g, '').trim() || msg.body;
-    log(`${where}: ${msg.body}`);
-    await chat.sendStateTyping().catch(() => {});
+    log(`${where}: ${msg.type === 'chat' ? msg.body : '[' + msg.type + ']'}`);
+    if (!FIXED_REPLY) await chat.sendStateTyping().catch(() => {});
     try {
-        const reply = await askAI(msg.from, isGroup ? `${name} says: ${text}` : text);
+        const reply = FIXED_REPLY || await askAI(msg.from, isGroup ? `${name} says: ${text}` : text);
         const sent = isGroup
             ? await msg.reply(REPLY_PREFIX + reply) // quote their message so it's clear who the reply is for
             : await chat.sendMessage(REPLY_PREFIX + reply);
@@ -176,7 +181,8 @@ client.on('ready', async () => {
     }
     const { numbers, names, groups } = loadAllowed();
     log(`Auto-reply is ON. Allowed: ${numbers.size + names.size} contact(s), ${groups.size} group(s). Close this window to stop.`);
-    if (groups.size) log(`In groups it replies ${GROUP_REPLY_MODE === 'all' ? 'to every message' : 'only when you are @mentioned or replied to'}.`);
+    if (REPLY_TO_EVERYONE) log('REPLY_TO_EVERYONE is on: replying to ALL chats and groups (allowed-contacts.txt is ignored).');
+    if (groups.size || REPLY_TO_EVERYONE) log(`In groups it replies ${GROUP_REPLY_MODE === 'all' ? 'to every message' : 'only when you are @mentioned or replied to'}.`);
     if (numbers.size + names.size + groups.size === 0) log('allowed-contacts.txt is empty, so nobody will get replies yet.');
 });
 client.on('disconnected', async r => {

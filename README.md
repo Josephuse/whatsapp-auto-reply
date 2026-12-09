@@ -25,3 +25,5 @@ Google Chrome or Microsoft Edge must be installed.
 - Replies only to people and groups listed in `allowed-contacts.txt` (re-read on every message).
 - Groups: `GROUP_REPLY_MODE = 'mention'` replies only when you're @mentioned or replied to; `'all'` replies to every message.
 - Text messages only. Remembers the last `MEMORY_MESSAGES` messages per chat.
+- `REPLY_TO_EVERYONE: true` ignores the list and replies in every chat and group.
+- `FIXED_REPLY: '63'` skips the AI and sends that exact text to every message (photos, voice notes and stickers too). See `my-settings.fixed-reply.example.js`.
